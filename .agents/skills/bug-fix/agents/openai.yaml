@@ -1,0 +1,4 @@
+interface:
+  display_name: "Bug Fix"
+  short_description: "Diagnose and repair defects across the stack"
+  default_prompt: "Use $bug-fix to reproduce and fix this defect with a regression check."

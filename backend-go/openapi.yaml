@@ -1,0 +1,545 @@
+openapi: 3.1.0
+info:
+  title: AI Outbound Calling API
+  version: 0.2.0
+  description: User-owned Core API with internal LiveKit agent lifecycle integration.
+servers:
+  - url: http://localhost:8080
+security:
+  - supabaseBearer: []
+paths:
+  /healthz:
+    get: {security: [], responses: {"200": {description: Alive}}}
+  /readyz:
+    get: {security: [], responses: {"200": {description: Ready}, "503": {$ref: "#/components/responses/Error"}}}
+  /webhooks/livekit:
+    post:
+      security: []
+      description: Receives LiveKit events authenticated by LiveKit's signed Authorization token.
+      requestBody: {$ref: "#/components/requestBodies/JSON"}
+      responses: {"204": {description: Event accepted or ignored}, "401": {$ref: "#/components/responses/Error"}}
+  /webhooks/stripe:
+    post:
+      security: []
+      description: >
+        Receives signature-verified Stripe Checkout events. Paid sessions are
+        reconciled against the server-created purchase and credited exactly once.
+      responses:
+        "200": {description: Event accepted or ignored}
+        "400": {$ref: "#/components/responses/Error"}
+        "500": {$ref: "#/components/responses/Error"}
+  /internal/v1/calls/{id}/context:
+    parameters: [{$ref: "#/components/parameters/ID"}]
+    get:
+      security: [{internalBearer: []}]
+      responses:
+        "200":
+          description: Frozen, privacy-filtered configuration for one LiveKit agent job
+          content: {application/json: {schema: {$ref: "#/components/schemas/AgentCallContext"}}}
+        "404": {$ref: "#/components/responses/Error"}
+  /internal/v1/calls/{id}/dial:
+    parameters: [{$ref: "#/components/parameters/ID"}]
+    post:
+      security: [{internalBearer: []}]
+      description: >
+        Places the outbound SIP leg. Called by the LiveKit agent once it has joined the
+        room, so the callee is never rung into a room with no agent in it. Idempotent:
+        a call already dialed returns 200 with already_dialed true.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [max_call_seconds]
+              properties:
+                max_call_seconds: {type: integer, minimum: 30, maximum: 14400}
+      responses:
+        "200":
+          description: Outbound leg placed, or already placed by an earlier attempt
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sip_participant_id, already_dialed]
+                properties:
+                  sip_participant_id: {type: string}
+                  already_dialed: {type: boolean}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "502": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+  /internal/v1/calls/{id}/events:
+    parameters: [{$ref: "#/components/parameters/ID"}]
+    post:
+      security: [{internalBearer: []}]
+      description: >
+        answered records a SIP connection, including machines. human_confirmed records
+        the first backend receipt of a trusted live-person confirmation and starts billing
+        for confirmed_human calls. Confirmation requires an active answered call with
+        an active credit reservation; terminal or unconnected calls return 409. Repeated
+        confirmation never moves the billing start. A successful confirmation returns
+        status active, including duplicate acknowledgements. Provider disconnect events
+        cannot confirm a human. Call responses expose billing_policy (connected or
+        confirmed_human) and nullable human_confirmed_at; policy is server-owned.
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/AgentLifecycleEvent"}}}
+      responses:
+        "200": {description: Event processed or idempotently acknowledged}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+  /v1/admin/settings:
+    get:
+      description: Platform-wide settings. Administrator only.
+      responses:
+        "200":
+          description: Current platform settings
+          content: {application/json: {schema: {$ref: "#/components/schemas/PlatformSettings"}}}
+        "403": {$ref: "#/components/responses/Error"}
+    patch:
+      description: >
+        Partially updates platform settings. Queued and scheduled calls read the latest call
+        settings when they run.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PlatformSettingsPatch"}
+      responses:
+        "200":
+          description: Updated platform settings
+          content: {application/json: {schema: {$ref: "#/components/schemas/PlatformSettings"}}}
+        "403": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+  /v1/admin/settings/verify-model:
+    post:
+      description: Verifies an OpenRouter model ID using the server-side provider credential. The openai/ prefix may be omitted for OpenAI models. Administrator only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [llm_model]
+              properties:
+                llm_model:
+                  type: string
+                  minLength: 3
+                  maxLength: 200
+                  pattern: '^([a-z0-9][a-z0-9._~-]*/)?[a-z0-9][a-z0-9._~:-]*$'
+      responses:
+        "200":
+          description: Model verification result
+          content: {application/json: {schema: {$ref: "#/components/schemas/ModelVerification"}}}
+        "403": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+  /v1/admin/settings/models:
+    get:
+      description: Searches OpenRouter's live text-model catalog for administrator autocomplete.
+      parameters:
+        - in: query
+          name: q
+          required: true
+          schema: {type: string, minLength: 2, maxLength: 100}
+      responses:
+        "200":
+          description: Up to eight matching models in OpenRouter's ranking order
+          content: {application/json: {schema: {$ref: "#/components/schemas/ModelSearchResults"}}}
+        "403": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+  /v1/me:
+    get: {responses: {"200": {description: Current user}}}
+    patch: {requestBody: {$ref: "#/components/requestBodies/JSON"}, responses: {"200": {description: Updated profile}, "422": {$ref: "#/components/responses/Error"}}}
+  /v1/addresses:
+    get: {responses: {"200": {description: Address list}}}
+    post: {requestBody: {$ref: "#/components/requestBodies/JSON"}, responses: {"201": {description: Address created}}}
+  /v1/addresses/{id}:
+    parameters: [{$ref: "#/components/parameters/ID"}]
+    patch: {requestBody: {$ref: "#/components/requestBodies/JSON"}, responses: {"200": {description: Address updated}}}
+    delete: {responses: {"204": {description: Address deleted}}}
+  /v1/addresses/{id}/default:
+    parameters: [{$ref: "#/components/parameters/ID"}]
+    put: {responses: {"200": {description: Default address selected}}}
+  /v1/caller-profiles:
+    get: {responses: {"200": {description: Caller profile list}}}
+    post: {requestBody: {$ref: "#/components/requestBodies/JSON"}, responses: {"201": {description: Caller profile created}}}
+  /v1/caller-profiles/{id}:
+    parameters: [{$ref: "#/components/parameters/ID"}]
+    patch: {requestBody: {$ref: "#/components/requestBodies/JSON"}, responses: {"200": {description: Caller profile updated}}}
+    delete: {responses: {"204": {description: Caller profile archived}}}
+  /v1/caller-profiles/{id}/default:
+    parameters: [{$ref: "#/components/parameters/ID"}]
+    put: {responses: {"200": {description: Default caller profile selected}}}
+  /v1/contacts:
+    get:
+      parameters: [{$ref: "#/components/parameters/Limit"}, {$ref: "#/components/parameters/Offset"}, {name: search, in: query, schema: {type: string}}]
+      responses: {"200": {description: Contact list}}
+    post: {requestBody: {$ref: "#/components/requestBodies/Contact"}, responses: {"201": {description: Contact created}}}
+  /v1/contacts/{id}:
+    parameters: [{$ref: "#/components/parameters/ID"}]
+    get: {responses: {"200": {description: Contact}}}
+    patch: {requestBody: {$ref: "#/components/requestBodies/Contact"}, responses: {"200": {description: Contact updated}}}
+    delete: {responses: {"204": {description: Contact archived}}}
+  /v1/contacts/{id}/do-not-call:
+    parameters: [{$ref: "#/components/parameters/ID"}]
+    put: {requestBody: {$ref: "#/components/requestBodies/JSON"}, responses: {"200": {description: Contact suppressed}}}
+    delete: {responses: {"200": {description: Contact suppression cleared}}}
+  /v1/voices:
+    get: {responses: {"200": {description: Active voice catalog}}}
+  /v1/phone-numbers:
+    get: {responses: {"200": {description: User outbound numbers}}}
+  /v1/agents:
+    get: {responses: {"200": {description: Calling template list including template_kind and is_default, with the default template first}}}
+    post:
+      description: Creates a custom calling template. Accepts optional is_default; choosing a new default clears the previous default atomically.
+      requestBody: {$ref: "#/components/requestBodies/JSON"}
+      responses: {"201": {description: Calling template and initial version created}}
+  /v1/agents/{id}:
+    parameters: [{$ref: "#/components/parameters/ID"}]
+    get: {responses: {"200": {description: Calling template and immutable versions}}}
+    patch: {requestBody: {$ref: "#/components/requestBodies/JSON"}, responses: {"200": {description: Calling template metadata updated}}}
+    delete: {responses: {"204": {description: Calling template archived}, "409": {description: Default or protected prebuilt template cannot be deleted}}}
+  /v1/agents/{id}/default:
+    parameters: [{$ref: "#/components/parameters/ID"}]
+    put:
+      description: Makes an owned active calling template the default atomically. Does not publish a new immutable version.
+      responses: {"200": {description: Default calling template including is_default}, "404": {description: Owned active template not found}}
+  /v1/agents/{id}/versions:
+    parameters: [{$ref: "#/components/parameters/ID"}]
+    get: {responses: {"200": {description: Immutable version list}}}
+    post: {requestBody: {$ref: "#/components/requestBodies/JSON"}, responses: {"201": {description: New active version published}}}
+  /v1/admin/agents:
+    get: {responses: {"200": {description: Administrator-owned calling template list}, "403": {$ref: "#/components/responses/Error"}}}
+    post: {requestBody: {$ref: "#/components/requestBodies/JSON"}, responses: {"201": {description: Calling template and initial version created}, "403": {$ref: "#/components/responses/Error"}}}
+  /v1/admin/agents/{id}:
+    parameters: [{$ref: "#/components/parameters/ID"}]
+    get: {responses: {"200": {description: Administrator-owned calling template and versions}, "403": {$ref: "#/components/responses/Error"}}}
+  /v1/admin/agents/{id}/default:
+    parameters: [{$ref: "#/components/parameters/ID"}]
+    put: {responses: {"200": {description: Administrator default calling template selected}, "403": {$ref: "#/components/responses/Error"}, "404": {description: Owned active template not found}}}
+  /v1/admin/agents/{id}/versions:
+    parameters: [{$ref: "#/components/parameters/ID"}]
+    get: {responses: {"200": {description: Immutable version list}, "403": {$ref: "#/components/responses/Error"}}}
+    post: {requestBody: {$ref: "#/components/requestBodies/JSON"}, responses: {"201": {description: New active version published}, "403": {$ref: "#/components/responses/Error"}}}
+  /v1/admin/users:
+    get:
+      description: >
+        Lists accounts ordered by email address. Supply q to filter by a partial,
+        case-insensitive email; omit it to browse every account. Administrator only.
+      parameters:
+        - in: query
+          name: q
+          required: false
+          schema: {type: string, minLength: 2, maxLength: 100}
+        - {$ref: "#/components/parameters/Limit"}
+        - {$ref: "#/components/parameters/Offset"}
+      responses:
+        "200": {description: Matching accounts with pagination}
+        "403": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+  /v1/admin/users/{id}:
+    parameters: [{$ref: "#/components/parameters/ID"}]
+    delete:
+      description: >
+        Permanently deletes an account: every owned row, its recording objects, and its
+        Supabase Auth identity. Irreversible, and it destroys call history and billing
+        ledger entries. The body must repeat the account's email as confirmation.
+        Administrators and the caller's own account cannot be deleted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: {type: string, minLength: 1}
+      responses:
+        "204": {description: Account, recordings, and sign-in identity deleted}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {description: Own account, an administrator, or an account owning shared resources}
+        "422": {$ref: "#/components/responses/Error"}
+        "502": {description: Data deleted but the auth identity or recording objects were not; retry}
+        "503": {$ref: "#/components/responses/Error"}
+  /v1/admin/phone-numbers:
+    post: {requestBody: {$ref: "#/components/requestBodies/JSON"}, responses: {"201": {description: Active outbound number registered to the administrator account}, "403": {$ref: "#/components/responses/Error"}, "422": {$ref: "#/components/responses/Error"}}}
+  /v1/admin/phone-numbers/sync:
+    post: {responses: {"201": {description: First voice-capable Twilio number registered}, "200": {description: Twilio number already registered}, "403": {$ref: "#/components/responses/Error"}, "503": {$ref: "#/components/responses/Error"}}}
+  /v1/calls:
+    get:
+      parameters: [{$ref: "#/components/parameters/Limit"}, {$ref: "#/components/parameters/Offset"}, {name: status, in: query, schema: {type: string}}]
+      responses: {"200": {description: Call list}}
+    post:
+      parameters: [{$ref: "#/components/parameters/IdempotencyKey"}]
+      requestBody: {$ref: "#/components/requestBodies/Call"}
+      responses: {"201": {description: Queued call created}, "200": {description: Idempotent replay}, "402": {$ref: "#/components/responses/Error"}, "409": {$ref: "#/components/responses/Error"}}
+  /v1/calls/{id}:
+    parameters: [{$ref: "#/components/parameters/ID"}]
+    get: {responses: {"200": {description: Call with available transcript, analysis, and recording metadata}}}
+  /v1/calls/{id}/cancel:
+    parameters: [{$ref: "#/components/parameters/ID"}]
+    post: {responses: {"200": {description: Call canceled and reservation released}}}
+  /v1/schedules:
+    get: {responses: {"200": {description: Schedule list}}}
+    post:
+      parameters: [{$ref: "#/components/parameters/IdempotencyKey"}]
+      requestBody: {$ref: "#/components/requestBodies/JSON"}
+      responses: {"201": {description: Schedule and call created}}
+  /v1/schedules/{id}:
+    parameters: [{$ref: "#/components/parameters/ID"}]
+    get: {responses: {"200": {description: Schedule and associated call}}}
+    delete:
+      description: Cancels a user-owned pending schedule before dispatch starts and releases its call credit reservation.
+      responses:
+        "200": {description: Schedule and linked call canceled; reservation released}
+        "404": {description: Schedule is not owned by the authenticated user, does not exist, or is no longer pending}
+  /v1/billing/credits:
+    get:
+      responses:
+        "200":
+          description: Credit account
+          content: {application/json: {schema: {$ref: "#/components/schemas/CreditAccount"}}}
+  /v1/billing/ledger:
+    get: {responses: {"200": {description: Credit ledger}}}
+  /v1/billing/coupons/redeem:
+    post: {requestBody: {$ref: "#/components/requestBodies/JSON"}, responses: {"200": {description: Coupon redeemed}, "422": {$ref: "#/components/responses/Error"}}}
+  /v1/billing/checkout:
+    post:
+      parameters: [{$ref: "#/components/parameters/IdempotencyKey"}]
+      description: Creates or replays a hosted Stripe Checkout Session for call credit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount_cents]
+              properties:
+                amount_cents: {type: integer, enum: [1000, 2500, 5000, 10000]}
+      responses:
+        "201":
+          description: Secure Checkout Session ready
+          content: {application/json: {schema: {$ref: "#/components/schemas/CreditCheckout"}}}
+        "409": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+        "502": {$ref: "#/components/responses/Error"}
+components:
+  securitySchemes:
+    supabaseBearer: {type: http, scheme: bearer, bearerFormat: JWT}
+    internalBearer: {type: http, scheme: bearer}
+  parameters:
+    ID: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    Limit: {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 25}}
+    Offset: {name: offset, in: query, schema: {type: integer, minimum: 0, default: 0}}
+    IdempotencyKey: {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 1}}
+  requestBodies:
+    JSON:
+      required: true
+      content: {application/json: {schema: {type: object}}}
+    Contact:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [kind, display_name, phone_e164]
+            properties:
+              kind: {type: string, enum: [person, business]}
+              display_name: {type: string}
+              phone_e164: {type: string, pattern: '^\+[1-9][0-9]{7,14}$'}
+              business_category: {type: [string, "null"]}
+              description: {type: [string, "null"]}
+    Call:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [agent_id, caller_profile_id]
+            properties:
+              agent_id: {type: string, format: uuid}
+              caller_profile_id: {type: string, format: uuid}
+              voice_id: {type: [string, "null"], format: uuid}
+              contact_id: {type: [string, "null"], format: uuid}
+              to_phone_e164: {type: [string, "null"], pattern: '^\+[1-9][0-9]{7,14}$'}
+              instructions: {type: [string, "null"]}
+              caller_context_fields: {type: array, items: {type: string}}
+              do_not_call_override_reason: {type: [string, "null"]}
+  responses:
+    Error:
+      description: Error response
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: object
+                required: [code, message]
+                properties:
+                  code: {type: string}
+                  message: {type: string}
+                  fields: {type: object, additionalProperties: {type: string}}
+  schemas:
+    CreditAccount:
+      type: object
+      required: [currency, balance_cents, reserved_cents]
+      properties:
+        currency: {type: string, enum: [USD]}
+        balance_cents: {type: integer, minimum: 0}
+        reserved_cents: {type: integer, minimum: 0}
+    CreditCheckout:
+      type: object
+      required: [checkout_session_id, checkout_url]
+      properties:
+        checkout_session_id: {type: string}
+        checkout_url: {type: string, format: uri}
+    PlatformSettings:
+      type: object
+      required: [recording_url_ttl_seconds, llm_provider, voice_llm_model, analyze_llm_model, stt_model, tts_model, max_call_seconds, max_hold_seconds, updated_at]
+      properties:
+        recording_url_ttl_seconds:
+          type: integer
+          minimum: 60
+          maximum: 7776000
+          description: Lifetime of a signed recording link, in seconds.
+        llm_provider:
+          type: string
+          enum: [openrouter]
+          description: LLM gateway used by calls when they run.
+        voice_llm_model:
+          type: string
+          minLength: 3
+          maxLength: 200
+          pattern: '^[a-z0-9][a-z0-9._~-]*/[a-z0-9][a-z0-9._~:-]*$'
+          description: OpenRouter model ID used for live call conversations.
+        analyze_llm_model:
+          type: string
+          minLength: 3
+          maxLength: 200
+          pattern: '^[a-z0-9][a-z0-9._~-]*/[a-z0-9][a-z0-9._~:-]*$'
+          description: OpenRouter model ID reserved for post-call analysis.
+        stt_model:
+          type: string
+          minLength: 1
+          maxLength: 200
+          pattern: '^[A-Za-z0-9][A-Za-z0-9_.~-]*$'
+          description: Deepgram speech-to-text model name used by calls when they run.
+        tts_model:
+          type: string
+          minLength: 1
+          maxLength: 200
+          pattern: '^[A-Za-z0-9][A-Za-z0-9_.~-]*$'
+          description: ElevenLabs text-to-speech model name used by calls when they run.
+        max_call_seconds:
+          type: integer
+          minimum: 30
+          maximum: 14400
+          description: Maximum duration used by calls when they run.
+        max_hold_seconds:
+          type: integer
+          minimum: 0
+          maximum: 14400
+          description: Maximum hold duration; cannot exceed max_call_seconds.
+        updated_at: {type: string, format: date-time}
+    PlatformSettingsPatch:
+      type: object
+      minProperties: 1
+      properties:
+        recording_url_ttl_seconds: {type: integer, minimum: 60, maximum: 7776000}
+        llm_provider: {type: string, enum: [openrouter]}
+        voice_llm_model: {type: string, minLength: 3, maxLength: 200, pattern: '^([a-z0-9][a-z0-9._~-]*/)?[a-z0-9][a-z0-9._~:-]*$'}
+        analyze_llm_model: {type: string, minLength: 3, maxLength: 200, pattern: '^([a-z0-9][a-z0-9._~-]*/)?[a-z0-9][a-z0-9._~:-]*$'}
+        stt_model: {type: string, minLength: 1, maxLength: 200, pattern: '^[A-Za-z0-9][A-Za-z0-9_.~-]*$'}
+        tts_model: {type: string, minLength: 1, maxLength: 200, pattern: '^[A-Za-z0-9][A-Za-z0-9_.~-]*$'}
+        max_call_seconds: {type: integer, minimum: 30, maximum: 14400}
+        max_hold_seconds: {type: integer, minimum: 0, maximum: 14400}
+    ModelVerification:
+      type: object
+      required: [valid, model, resolved_model, display_name]
+      properties:
+        valid: {type: boolean}
+        model: {type: string}
+        resolved_model: {type: string}
+        display_name: {type: string}
+    ModelSearchResults:
+      type: object
+      required: [models]
+      properties:
+        models:
+          type: array
+          maxItems: 8
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: {type: string}
+              name: {type: string}
+    AgentCallContext:
+      type: object
+      required: [call_id, agent_version_id, sip_participant_identity, agent, call, llm, stt, tts, provider_config]
+      properties:
+        call_id: {type: string, format: uuid}
+        agent_version_id: {type: string, format: uuid}
+        sip_participant_identity: {type: string}
+        agent:
+          type: object
+          required: [system_prompt, first_message, language, max_call_seconds, max_hold_seconds]
+          properties:
+            system_prompt: {type: string}
+            first_message: {type: [string, "null"]}
+            language: {type: string}
+            max_call_seconds: {type: integer}
+            max_hold_seconds: {type: integer}
+        call:
+          type: object
+          required: [to_phone_e164, from_phone_e164, instructions, caller_context, contact]
+          properties:
+            to_phone_e164: {type: string}
+            from_phone_e164: {type: string}
+            instructions: {type: [string, "null"]}
+            caller_context: {type: object, additionalProperties: true}
+            contact: {type: object, additionalProperties: true}
+        llm: {$ref: "#/components/schemas/AgentModel"}
+        stt: {$ref: "#/components/schemas/AgentModel"}
+        tts:
+          allOf:
+            - {$ref: "#/components/schemas/AgentModel"}
+            - {type: object, required: [voice_id], properties: {voice_id: {type: string}}}
+        provider_config: {type: object, additionalProperties: true}
+    AgentModel:
+      type: object
+      required: [provider, model]
+      properties:
+        provider: {type: string}
+        model: {type: string}
+    AgentLifecycleEvent:
+      type: object
+      required: [event_id, type, room, occurred_at]
+      properties:
+        event_id: {type: string, maxLength: 255}
+        type: {type: string, enum: [answered, human_confirmed, completed, failed]}
+        room: {type: string, maxLength: 255}
+        occurred_at: {type: string, format: date-time}
+        failure_code: {type: string, maxLength: 255}
+        reason: {type: string, maxLength: 1000}
+        transcript:
+          type: object
+          required: [messages]
+          properties:
+            messages:
+              type: array
+              maxItems: 2000
+              items:
+                type: object
+                required: [role, text, timestamp_ms]
+                properties:
+                  role: {type: string, enum: [user, assistant]}
+                  text: {type: string}
+                  timestamp_ms: {type: integer, minimum: 0}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Full-stack UI Feature"
+  short_description: "Build a Go and Next.js user-facing feature"
+  default_prompt: "Use $fullstack-ui-feature to build this feature across the API and web UI."

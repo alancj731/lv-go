@@ -1,0 +1,4 @@
+packages:
+  - web-nextjs
+  - livekit-agent-ts
+  - mcp-server

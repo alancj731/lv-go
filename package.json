@@ -1,0 +1,32 @@
+{
+  "name": "ai-outbound-calling-platform",
+  "private": true,
+  "packageManager": "pnpm@10.33.0",
+  "scripts": {
+    "admin:password": "node --env-file=.env web-nextjs/scripts/set-password.mjs",
+    "admin:set": "node --env-file=.env web-nextjs/scripts/set-admin.mjs",
+    "backend:url": "node ./scripts/update-backend-url.mjs",
+    "build": "pnpm -r build",
+    "calls:reap": "node --env-file=.env ./scripts/go-service.mjs call-reap",
+    "credit:add": "node --env-file=.env ./scripts/go-service.mjs credit-adjust",
+    "db:generate": "cd backend-go && go tool sqlc generate",
+    "dev": "node ./scripts/dev.mjs",
+    "dev:all": "node ./scripts/dev.mjs",
+    "dev:api": "node --env-file=.env ./scripts/go-service.mjs api",
+    "dev:outbox": "node --env-file=.env ./scripts/go-service.mjs outbox-worker",
+    "dev:dispatcher": "node --env-file=.env ./scripts/go-service.mjs call-dispatcher",
+    "dev:mcp": "pnpm --filter callperator-mcp-server dev",
+    "dev:web": "pnpm --filter web-nextjs dev",
+    "dev:agent": "pnpm --filter livekit-agent-ts dev",
+    "lint": "pnpm -r lint",
+    "password:reset": "node --env-file=.env web-nextjs/scripts/reset-user-password.mjs",
+    "supabase:link": "node --env-file=.env ./scripts/supabase-link.mjs",
+    "supabase:push": "node --env-file=.env ./scripts/supabase-push.mjs",
+    "typecheck": "pnpm -r typecheck",
+    "voices:sync": "node --env-file=.env ./scripts/sync-elevenlabs-voices.mjs"
+  },
+  "devDependencies": {
+    "express": "^5.1.0",
+    "supabase": "^2.114.0"
+  }
+}

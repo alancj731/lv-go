@@ -1,0 +1,4 @@
+interface:
+  display_name: "UI Change"
+  short_description: "Build accessible Next.js interface changes"
+  default_prompt: "Use $ui-change to implement and visually verify this web interface change."

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Testing"
+  short_description: "Add focused tests across project packages"
+  default_prompt: "Use $testing to add focused coverage for this behavior."

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Database Change"
+  short_description: "Change Supabase schema, RLS, SQL, and sqlc"
+  default_prompt: "Use $database-change to implement this database change safely."

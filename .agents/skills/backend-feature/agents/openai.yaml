@@ -1,0 +1,4 @@
+interface:
+  display_name: "Backend Feature"
+  short_description: "Build secure Go APIs and background workers"
+  default_prompt: "Use $backend-feature to implement this backend behavior safely."

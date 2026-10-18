@@ -1,0 +1,56 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(.env)",
+      "Read(**/.env)",
+      "Read(**/.env.local)",
+      "Read(**/.env.development)",
+      "Read(**/.env.production)",
+      "Read(**/.env.test)",
+      "Edit(.env)",
+      "Edit(**/.env)",
+      "Edit(**/.env.local)",
+      "Edit(**/.env.development)",
+      "Edit(**/.env.production)",
+      "Edit(**/.env.test)",
+      "Write(.env)",
+      "Write(**/.env)",
+      "Write(**/.env.local)",
+      "Write(**/.env.development)",
+      "Write(**/.env.production)",
+      "Write(**/.env.test)",
+      "Read(**/*.pem)",
+      "Read(**/*.key)",
+      "Edit(**/*.pem)",
+      "Edit(**/*.key)",
+      "Write(**/*.pem)",
+      "Write(**/*.key)",
+      "Edit(backend-go/internal/database/generated/**)",
+      "Write(backend-go/internal/database/generated/**)",
+      "Edit(supabase/.temp/**)",
+      "Write(supabase/.temp/**)",
+      "Bash(*git reset --hard*)",
+      "Bash(*git checkout --*)",
+      "Bash(*git clean*)",
+      "Bash(*git branch -D*)",
+      "Bash(*git push --force*)",
+      "Bash(*git push -f*)",
+      "Bash(*git stash*)",
+      "Bash(*rm -rf*)",
+      "Bash(*chmod*)",
+      "Bash(*supabase db reset --linked*)",
+      "Bash(*supabase migration repair*)",
+      "Bash(*npm publish*)",
+      "Bash(*pnpm publish*)",
+      "Bash(*npm unpublish*)",
+      "Bash(*pnpm unpublish*)"
+    ],
+    "attribution": {
+      "commit": "",
+      "pr": ""
+    }
+  },
+  "worktree": {
+    "baseBranch": "dev"
+  }
+}
