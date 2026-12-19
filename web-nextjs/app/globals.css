@@ -74,6 +74,7 @@ p { color: var(--muted); }
 .auth-heading { margin: 28px 0 24px; display: flex; align-items: flex-start; gap: 13px; }
 .auth-heading svg { margin-top: 3px; color: var(--blue); }
 .auth-heading p { margin-bottom: 0; }
+.auth-panel-inner > .notice { margin-bottom: 20px; }
 
 .consent-layout { min-height: 100vh; padding: 48px 22px; display: grid; place-items: center; background: var(--canvas); }
 .consent-card { width: min(100%, 590px); padding: 28px; display: grid; gap: 24px; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow); }
@@ -147,6 +148,8 @@ input::placeholder, textarea::placeholder { color: #9ba5ae; }
 .button-danger { color: white; background: var(--red); }
 .button-danger:hover { background: #921d31; }
 .button-wide { width: 100%; }
+.text-button { width: fit-content; min-height: 40px; padding: 0; color: var(--blue-deep); background: transparent; border: 0; font-size: 13px; font-weight: 700; }
+.text-button:hover { text-decoration: underline; }
 .icon-button { width: 40px; height: 40px; padding: 0; display: grid; place-items: center; flex: 0 0 auto; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 50%; }
 .icon-button:hover { background: var(--surface-soft); }
 .icon-button.subtle { border-color: transparent; background: transparent; }
