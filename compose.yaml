@@ -1,0 +1,34 @@
+x-backend: &backend
+  image: lv-go-backend
+  build:
+    context: .
+    dockerfile: Dockerfile.backend
+  env_file: .env
+  restart: unless-stopped
+  stop_grace_period: 15s
+
+services:
+  api:
+    <<: *backend
+    command: ["/usr/local/bin/api"]
+
+  outbox-worker:
+    <<: *backend
+    command: ["/usr/local/bin/outbox-worker"]
+
+  call-dispatcher:
+    <<: *backend
+    command: ["/usr/local/bin/call-dispatcher"]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    command: caddy reverse-proxy --from lv-go.winnipegdatafan.com --to api:8080
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+
+volumes:
+  caddy_data:
